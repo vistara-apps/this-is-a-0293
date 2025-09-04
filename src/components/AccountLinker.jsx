@@ -1,8 +1,17 @@
 import React, { useState } from 'react';
-import { Instagram, Video, Check, ExternalLink } from 'lucide-react';
+import { Instagram, Video, Check, ExternalLink, AlertCircle } from 'lucide-react';
+import { useSocialMedia } from '../hooks/useSocialMedia.js';
 
 const AccountLinker = ({ platform, variant, onLink, isLinked = false }) => {
-  const [isLinking, setIsLinking] = useState(false);
+  const [error, setError] = useState(null);
+  const { 
+    isConnecting, 
+    connectedAccounts, 
+    connectInstagram, 
+    connectTikTok, 
+    disconnectAccount,
+    mockConnect 
+  } = useSocialMedia();
   
   const getIcon = () => {
     switch (variant) {
@@ -27,27 +36,42 @@ const AccountLinker = ({ platform, variant, onLink, isLinked = false }) => {
   };
 
   const handleLink = async () => {
-    setIsLinking(true);
+    setError(null);
     
-    // Simulate OAuth flow
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
-    const mockAccountInfo = {
-      platform,
-      accountId: `test_${platform}_${Date.now()}`,
-      username: `test_${platform}_account`,
-      connected: true
-    };
-    
-    onLink(platform, mockAccountInfo);
-    setIsLinking(false);
+    try {
+      let accountInfo;
+      
+      if (platform === 'instagram') {
+        // Use mock connection for development
+        accountInfo = await mockConnect('instagram');
+        // For production, use: accountInfo = await connectInstagram();
+      } else if (platform === 'tiktok') {
+        // Use mock connection for development
+        accountInfo = await mockConnect('tiktok');
+        // For production, use: accountInfo = await connectTikTok();
+      }
+      
+      if (accountInfo) {
+        onLink(platform, accountInfo);
+      }
+    } catch (err) {
+      setError(err.message);
+      console.error(`Failed to connect ${platform}:`, err);
+    }
+  };
+
+  const handleDisconnect = () => {
+    disconnectAccount(platform);
+    onLink(platform, { connected: false });
   };
 
   const Icon = getIcon();
+  const accountConnected = isLinked || connectedAccounts[platform]?.connected;
+  const accountData = connectedAccounts[platform];
 
   return (
     <div className={`p-4 sm:p-6 rounded-lg border-2 transition-all duration-200 ${
-      isLinked
+      accountConnected
         ? 'border-green-300 bg-green-50'
         : 'border-gray-200 hover:border-primary/50'
     }`}>
@@ -62,39 +86,64 @@ const AccountLinker = ({ platform, variant, onLink, isLinked = false }) => {
               {platform}
             </h3>
             <p className="text-xs sm:text-sm text-muted">
-              {isLinked ? 'Connected' : 'Connect your test account'}
+              {accountConnected ? 'Connected' : 'Connect your test account'}
             </p>
           </div>
         </div>
         
-        <div>
-          {isLinked ? (
-            <div className="flex items-center text-green-600">
-              <Check className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
+        <div className="flex items-center gap-2">
+          {accountConnected ? (
+            <>
+              <div className="flex items-center text-green-600">
+                <Check className="w-5 h-5 sm:w-6 sm:h-6" />
+              </div>
+              <button
+                onClick={handleDisconnect}
+                className="px-3 py-1 text-xs text-red-600 hover:bg-red-50 rounded transition-colors"
+              >
+                Disconnect
+              </button>
+            </>
           ) : (
             <button
               onClick={handleLink}
-              disabled={isLinking}
+              disabled={isConnecting}
               className="px-4 py-2 bg-primary hover:bg-primary/90 disabled:bg-muted text-surface text-sm font-medium rounded-lg transition-all duration-200 disabled:cursor-not-allowed"
             >
-              {isLinking ? 'Linking...' : 'Connect'}
+              {isConnecting ? 'Connecting...' : 'Connect'}
             </button>
           )}
         </div>
       </div>
       
-      {isLinked && (
+      {error && (
+        <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-red-500" />
+          <p className="text-sm text-red-600">{error}</p>
+        </div>
+      )}
+      
+      {accountConnected && accountData && (
         <div className="mt-4 p-3 bg-white rounded-lg border">
           <div className="text-xs sm:text-sm text-muted">
             <div className="flex justify-between items-center">
               <span>Account:</span>
-              <span className="font-medium">test_{platform}_account</span>
+              <span className="font-medium">{accountData.username}</span>
             </div>
             <div className="flex justify-between items-center mt-1">
               <span>Status:</span>
               <span className="text-green-600 font-medium">Active</span>
             </div>
+            {accountData.profilePicture && (
+              <div className="flex items-center gap-2 mt-2">
+                <img 
+                  src={accountData.profilePicture} 
+                  alt="Profile" 
+                  className="w-6 h-6 rounded-full"
+                />
+                <span className="text-xs">Profile connected</span>
+              </div>
+            )}
           </div>
         </div>
       )}
