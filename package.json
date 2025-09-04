@@ -14,9 +14,7 @@
     "full:install": "npm install && npm run server:install",
     "full:dev": "concurrently \"npm run dev\" \"npm run server:dev\"",
     "test": "vitest",
-    "test:ui": "vitest --ui",
-    "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
-    "lint:fix": "eslint . --ext js,jsx --fix"
+    "test:ui": "vitest --ui"
   },
   "dependencies": {
     "react": "^18.2.0",
