@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import sqlite3 from 'sqlite3';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import fs from 'fs';
@@ -15,10 +15,10 @@ if (!fs.existsSync(dataDir)) {
 }
 
 // Initialize database connection
-export const db = new Database(DB_PATH);
+export const db = new sqlite3.Database(DB_PATH);
 
 // Enable foreign keys
-db.pragma('foreign_keys = ON');
+db.run('PRAGMA foreign_keys = ON');
 
 // Database schema
 const schema = `
@@ -160,64 +160,89 @@ const schema = `
 `;
 
 export async function initializeDatabase() {
-  try {
+  return new Promise((resolve, reject) => {
     console.log('🗄️  Initializing database...');
     
     // Execute schema
-    db.exec(schema);
-    
-    console.log('✅ Database initialized successfully');
-    console.log(`📍 Database location: ${DB_PATH}`);
-    
-    // Log table counts for debugging
-    const tables = ['users', 'social_accounts', 'ad_sets', 'ad_creatives', 'performance_metrics', 'payments', 'files'];
-    tables.forEach(table => {
-      const count = db.prepare(`SELECT COUNT(*) as count FROM ${table}`).get();
-      console.log(`📊 ${table}: ${count.count} records`);
+    db.exec(schema, (err) => {
+      if (err) {
+        console.error('❌ Database initialization failed:', err);
+        reject(err);
+        return;
+      }
+      
+      console.log('✅ Database initialized successfully');
+      console.log(`📍 Database location: ${DB_PATH}`);
+      
+      // Log table counts for debugging
+      const tables = ['users', 'social_accounts', 'ad_sets', 'ad_creatives', 'performance_metrics', 'payments', 'files'];
+      let completed = 0;
+      
+      tables.forEach(table => {
+        db.get(`SELECT COUNT(*) as count FROM ${table}`, (err, row) => {
+          if (!err && row) {
+            console.log(`📊 ${table}: ${row.count} records`);
+          }
+          completed++;
+          if (completed === tables.length) {
+            resolve();
+          }
+        });
+      });
     });
-    
-  } catch (error) {
-    console.error('❌ Database initialization failed:', error);
-    throw error;
-  }
+  });
 }
 
 // Utility functions for database operations
 export const dbUtils = {
   // Get user by ID
-  getUserById: db.prepare('SELECT * FROM users WHERE id = ?'),
+  getUserById: (id, callback) => {
+    db.get('SELECT * FROM users WHERE id = ?', [id], callback);
+  },
   
   // Get user by email
-  getUserByEmail: db.prepare('SELECT * FROM users WHERE email = ?'),
+  getUserByEmail: (email, callback) => {
+    db.get('SELECT * FROM users WHERE email = ?', [email], callback);
+  },
   
   // Get user by wallet address
-  getUserByWallet: db.prepare('SELECT * FROM users WHERE wallet_address = ?'),
+  getUserByWallet: (walletAddress, callback) => {
+    db.get('SELECT * FROM users WHERE wallet_address = ?', [walletAddress], callback);
+  },
   
   // Create user
-  createUser: db.prepare(`
-    INSERT INTO users (id, email, wallet_address)
-    VALUES (?, ?, ?)
-  `),
+  createUser: (id, email, walletAddress, callback) => {
+    db.run('INSERT INTO users (id, email, wallet_address) VALUES (?, ?, ?)', 
+           [id, email, walletAddress], callback);
+  },
   
   // Get social accounts for user
-  getSocialAccounts: db.prepare('SELECT * FROM social_accounts WHERE user_id = ?'),
+  getSocialAccounts: (userId, callback) => {
+    db.all('SELECT * FROM social_accounts WHERE user_id = ?', [userId], callback);
+  },
   
   // Get ad sets for user
-  getUserAdSets: db.prepare('SELECT * FROM ad_sets WHERE user_id = ? ORDER BY created_at DESC'),
+  getUserAdSets: (userId, callback) => {
+    db.all('SELECT * FROM ad_sets WHERE user_id = ? ORDER BY created_at DESC', [userId], callback);
+  },
   
   // Get ad creatives for ad set
-  getAdSetCreatives: db.prepare('SELECT * FROM ad_creatives WHERE ad_set_id = ? ORDER BY created_at DESC'),
+  getAdSetCreatives: (adSetId, callback) => {
+    db.all('SELECT * FROM ad_creatives WHERE ad_set_id = ? ORDER BY created_at DESC', [adSetId], callback);
+  },
   
   // Get performance metrics for creative
-  getCreativeMetrics: db.prepare(`
-    SELECT * FROM performance_metrics 
-    WHERE ad_creative_id = ? 
-    ORDER BY recorded_at DESC 
-    LIMIT 1
-  `),
+  getCreativeMetrics: (adCreativeId, callback) => {
+    db.get(`SELECT * FROM performance_metrics 
+            WHERE ad_creative_id = ? 
+            ORDER BY recorded_at DESC 
+            LIMIT 1`, [adCreativeId], callback);
+  },
   
   // Clean expired analytics cache
-  cleanExpiredCache: db.prepare('DELETE FROM analytics_cache WHERE expires_at < datetime("now")'),
+  cleanExpiredCache: (callback) => {
+    db.run('DELETE FROM analytics_cache WHERE expires_at < datetime("now")', callback);
+  },
 };
 
 // Cleanup function
